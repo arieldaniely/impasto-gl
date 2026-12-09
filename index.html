@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ImpastoGL — Real-Time 3D Oil Painting Engine for WebGL</title>
+  <meta name="description" content="Zero-dependency WebGL engine that transforms any video, image, or live canvas into a mouse-reactive 3D impasto oil painting at 60fps." />
+  <meta name="theme-color" content="#0d111a" />
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://arieldaniely.github.io/impasto-gl/" />
+  <meta property="og:title" content="ImpastoGL — Real-Time 3D Oil Painting Engine for WebGL" />
+  <meta property="og:description" content="Turn any video, image, or live canvas into an interactive, contour-aligned 3D impasto oil painting at 60fps. Zero dependencies." />
+  <meta property="og:image" content="https://arieldaniely.github.io/impasto-gl/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ImpastoGL — Real-Time 3D Oil Painting Engine for WebGL" />
+  <meta name="twitter:description" content="Zero-dependency WebGL engine for real-time 3D impasto oil painting with GPU structure-tensor flow and smart pointer physics." />
+  <meta name="twitter:image" content="https://arieldaniely.github.io/impasto-gl/assets/social-preview.png" />
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23161d2e'/%3E%3Cpath d='M16 46c8-4 14-14 22-26 3-4 8-6 10-4s0 7-4 10C32 34 26 42 16 46z' fill='%23f5b963'/%3E%3Ccircle cx='22' cy='22' r='6' fill='%236ea8fe'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="#top" class="logo">
+        <span class="logo-dot"></span>
+        <span>ImpastoGL</span>
+        <span class="ver">v1.0</span>
+      </a>
+      <nav class="nav">
+        <a href="#studio">Live Studio</a>
+        <a href="#pipeline">Architecture</a>
+        <a href="#guides">Guides</a>
+        <a href="#api">API</a>
+        <a href="https://github.com/arieldaniely/impasto-gl" target="_blank" rel="noopener noreferrer" class="btn-nav">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Full-bleed Live Interactive Oil Painting Hero -->
+  <section id="top" class="hero">
+    <div class="hero-stage" id="hero-stage">
+      <canvas id="hero-canvas"></canvas>
+      <div class="hero-scrim"></div>
+    </div>
+    <div class="wrap hero-content">
+      <div class="pill-row">
+        <span class="pill">Zero Dependencies</span>
+        <span class="pill">WebGL1 · 60fps GPU</span>
+        <span class="pill">Video · Image · Canvas</span>
+      </div>
+      <h1>Turn live media into<br /><span class="grad">tactile 3D oil paintings.</span></h1>
+      <p class="hero-sub">
+        <strong>ImpastoGL</strong> analyzes contours in real time with a GPU Structure Tensor (Edge Tangent Flow) and renders thousands of curved, normal-mapped impasto brushstrokes with directional lighting, oil sheen, and smart pointer physics.
+      </p>
+      <div class="hero-actions">
+        <a href="#studio" class="btn btn-primary">Open Interactive Studio ↓</a>
+        <a href="#guides" class="btn btn-ghost">Quick Start Guide</a>
+      </div>
+      <div class="cdn-bar">
+        <code id="cdn-snippet">&lt;script src="https://arieldaniely.github.io/impasto-gl/dist/impasto-gl.umd.js"&gt;&lt;/script&gt;</code>
+        <button type="button" class="copy-btn" data-copy="#cdn-snippet">Copy</button>
+      </div>
+      <p class="hero-hint">Move your cursor across the painting above to feel the terrain-aware brushstroke physics</p>
+    </div>
+  </section>
+
+  <!-- Interactive Studio -->
+  <section id="studio" class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Interactive Playground</span>
+          <h2>Live Painting Studio</h2>
+          <p>Switch scenes, test built-in painting styles, tweak 3D impasto physics in real time, or drop your own photo or video.</p>
+        </div>
+        <div class="telemetry" id="telemetry">
+          <span><strong id="stat-fps">60</strong> FPS</span>
+          <span><strong id="stat-strokes">5,670</strong> strokes</span>
+          <span><strong id="stat-res">—</strong></span>
+        </div>
+      </div>
+
+      <div class="scene-tabs" role="tablist">
+        <button type="button" class="scene-tab active" data-scene="coast">Mediterranean Coast (Photo)</button>
+        <button type="button" class="scene-tab" data-scene="hills">Judean Hills (Terrain Map)</button>
+        <button type="button" class="scene-tab" data-scene="live">Animated Aurora (Live Canvas)</button>
+        <label class="scene-tab upload-tab">
+          <input type="file" id="upload-input" accept="image/*,video/*" hidden />
+          <span>+ Upload Photo / Video</span>
+        </label>
+      </div>
+
+      <div class="studio-grid">
+        <div class="studio-stage" id="studio-stage">
+          <canvas id="studio-canvas"></canvas>
+          <img id="studio-original-preview" alt="Original source" hidden />
+          <div class="stage-overlay-bar">
+            <button type="button" id="toggle-original" class="mini-btn">Compare Original</button>
+            <span class="stage-tip">Sweep cursor or drag to stir wet oil paint</span>
+          </div>
+        </div>
+
+        <aside class="studio-panel">
+          <div class="panel-group">
+            <label class="panel-label">Style Preset</label>
+            <div class="preset-grid">
+              <button type="button" class="preset-btn active" data-preset="impasto">Impasto</button>
+              <button type="button" class="preset-btn" data-preset="palette-knife">Palette Knife</button>
+              <button type="button" class="preset-btn" data-preset="impressionist">Impressionist</button>
+              <button type="button" class="preset-btn" data-preset="fine-oil">Fine Oil</button>
+            </div>
+          </div>
+
+          <div class="panel-group sliders">
+            <label class="slider-row">
+              <span>Brush Scale <output id="val-brushScale">1.00</output></span>
+              <input type="range" data-opt="brushScale" min="0.55" max="1.65" step="0.02" value="1.0" />
+            </label>
+            <label class="slider-row">
+              <span>3D Impasto Relief <output id="val-relief">1.15</output></span>
+              <input type="range" data-opt="relief" min="0.2" max="2.0" step="0.05" value="1.15" />
+            </label>
+            <label class="slider-row">
+              <span>Oil Specular Sheen <output id="val-specular">0.24</output></span>
+              <input type="range" data-opt="specular" min="0.0" max="0.6" step="0.02" value="0.24" />
+            </label>
+            <label class="slider-row">
+              <span>Contour Flow (ETF) <output id="val-flowStrength">1.00</output></span>
+              <input type="range" data-opt="flowStrength" min="0.0" max="1.4" step="0.05" value="1.0" />
+            </label>
+            <label class="slider-row">
+              <span>Stroke Curvature <output id="val-curvature">1.00</output></span>
+              <input type="range" data-opt="curvature" min="0.0" max="1.8" step="0.05" value="1.0" />
+            </label>
+            <label class="slider-row">
+              <span>Pigment Vibrancy <output id="val-vibrancy">1.14</output></span>
+              <input type="range" data-opt="vibrancy" min="0.8" max="1.5" step="0.02" value="1.14" />
+            </label>
+            <label class="slider-row">
+              <span>Linen Canvas Weave <output id="val-canvasWeave">1.00</output></span>
+              <input type="range" data-opt="canvasWeave" min="0.0" max="2.0" step="0.05" value="1.0" />
+            </label>
+            <label class="slider-row">
+              <span>Mouse Warp Strength <output id="val-mouseStrength">1.00</output></span>
+              <input type="range" data-opt="mouseStrength" min="0.0" max="2.0" step="0.05" value="1.0" />
+            </label>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section id="pipeline" class="section section-alt">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Under The Hood</span>
+          <h2>5-Pass Real-Time GPU Pipeline</h2>
+          <p>Why ImpastoGL looks like physical oil paint instead of a flat computer filter — while staying fast on integrated GPUs.</p>
+        </div>
+      </div>
+
+      <div class="cards-grid">
+        <article class="card">
+          <span class="step-num">01</span>
+          <h3>Terrain-Aware Smart Warp</h3>
+          <p>Displaces both the video/image frame and the physical brushstroke anchors in lockstep — eliminating the "shower-door" artifact when moving your cursor.</p>
+        </article>
+        <article class="card">
+          <span class="step-num">02</span>
+          <h3>Color Structure Tensor &amp; ETF</h3>
+          <p>Computes color-aware Sobel gradients and smooths the structure tensor with a separable Gaussian pass for flicker-free contour tangent flow and detail energy.</p>
+        </article>
+        <article class="card">
+          <span class="step-num">03</span>
+          <h3>Procedural 3D Impasto Atlas</h3>
+          <p>Generates a mipmapped 1024×1024 normal + height + alpha atlas at startup across 4 brush families (flat palette knife, tapered bristle, chunky dab, fine liner).</p>
+        </article>
+        <article class="card">
+          <span class="step-num">04</span>
+          <h3>Coarse-to-Fine Curved Ribbons</h3>
+          <p>Renders 5,670 6-vertex curved strokes in 3 painter-ordered layers (Broad → Medium → Detail), auto-culling fine strokes in smooth skies and sampling 3-point edge-preserving pigment.</p>
+        </article>
+        <article class="card">
+          <span class="step-num">05</span>
+          <h3>3D Lighting &amp; Adaptive FPS</h3>
+          <p>Rotates tangent-space normals per pixel for golden-hour diffuse shading, linseed-oil specular sheen, and paint-edge AO, with automatic detail scaling on slower GPUs.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Guides -->
+  <section id="guides" class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Documentation</span>
+          <h2>Quick Start &amp; Guides</h2>
+          <p>Drop ImpastoGL into any static site, portfolio, or modern Vite/React/Next app in under a minute.</p>
+        </div>
+      </div>
+
+      <div class="guides-grid">
+        <div class="guide-card">
+          <h3>1. Quick Start via CDN (Zero Build)</h3>
+          <p>Include the UMD bundle from GitHub Pages (or jsDelivr) and point <code>ImpastoGL.create</code> at your canvas and image/video:</p>
+          <pre><code>&lt;canvas id="painting"&gt;&lt;/canvas&gt;
+&lt;img id="photo" src="landscape.jpg" hidden /&gt;
+
+&lt;script src="https://arieldaniely.github.io/impasto-gl/dist/impasto-gl.umd.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  const painter = ImpastoGL.create({
+    canvas: document.getElementById('painting'),
+    source: document.getElementById('photo'),
+    preset: 'impasto', // 'impasto' | 'palette-knife' | 'impressionist' | 'fine-oil'
+  });
+&lt;/script&gt;</code></pre>
+        </div>
+
+        <div class="guide-card">
+          <h3>2. ES Modules &amp; Live Video</h3>
+          <p>Use the ESM build for live slow-motion video with smooth frame-to-frame dissolve and instant poster seeding:</p>
+          <pre><code>import ImpastoGL from 'https://arieldaniely.github.io/impasto-gl/dist/impasto-gl.esm.js';
+
+const painter = ImpastoGL.create({
+  canvas: document.querySelector('#hero-canvas'),
+  source: document.querySelector('#hero-video'),
+  poster: 'assets/poster.webp',
+  interactionTarget: document.querySelector('.hero'),
+  playbackRate: 0.16,
+  relief: 1.2,
+  onReady: () =&gt; document.body.classList.add('painting-ready'),
+});</code></pre>
+        </div>
+
+        <div class="guide-card">
+          <h3>3. Semantic Terrain Maps (Optional)</h3>
+          <p>Pass an RGB <code>terrainMap</code> canvas or image to give each region physical material behavior and dedicated brush styles:</p>
+          <ul class="legend-list">
+            <li><span class="swatch sw-red"></span><strong>Red (#f00)</strong> — Grass &amp; meadow: rooted at bottom, tips bend with cursor, tapered bristle strokes.</li>
+            <li><span class="swatch sw-green"></span><strong>Green (#0f0)</strong> — Foliage &amp; canopies: rotational branch sway, chunky dabbed impasto strokes.</li>
+            <li><span class="swatch sw-blue"></span><strong>Blue (#00f)</strong> — Distant hills &amp; ridges: subtle heavy parallax shift, horizontal contour strokes.</li>
+            <li><span class="swatch sw-white"></span><strong>White (#fff)</strong> — Pinned trunks / stone: anchored firmly through every mouse gesture.</li>
+            <li><span class="swatch sw-black"></span><strong>Black (#000)</strong> — Sky &amp; clouds: wide palette-knife strokes with gentle painterly curl.</li>
+          </ul>
+        </div>
+
+        <div class="guide-card">
+          <h3>4. Real-Time Procedural Canvas</h3>
+          <p>Feed any animated 2D or WebGL <code>&lt;canvas&gt;</code> by enabling <code>liveCanvas: true</code>:</p>
+          <pre><code>const painter = ImpastoGL.create({
+  canvas: displayCanvas,
+  source: animated2dCanvas,
+  liveCanvas: true,
+  preset: 'impressionist',
+});
+
+// Update style dynamically at any time
+painter.setOptions({ relief: 1.5, brushScale: 1.25 });</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- API Reference -->
+  <section id="api" class="section section-alt">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Reference</span>
+          <h2>API &amp; Options</h2>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Option / Method</th>
+              <th>Type / Default</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>canvas</code></td><td><code>HTMLCanvasElement</code> (required)</td><td>Target WebGL canvas element.</td></tr>
+            <tr><td><code>source</code></td><td><code>HTMLVideoElement | HTMLImageElement | HTMLCanvasElement</code></td><td>Media source to paint in real time.</td></tr>
+            <tr><td><code>preset</code></td><td><code>'impasto' | 'palette-knife' | 'impressionist' | 'fine-oil'</code></td><td>Curated visual preset configuring brush scale, relief, sheen, and flow.</td></tr>
+            <tr><td><code>terrainMap</code></td><td><code>HTMLCanvasElement | HTMLImageElement | null</code></td><td>Optional RGB semantic map for per-material mouse physics &amp; brush families.</td></tr>
+            <tr><td><code>brushScale</code></td><td><code>number</code> (<code>1.0</code>)</td><td>Global brushstroke size multiplier.</td></tr>
+            <tr><td><code>relief</code></td><td><code>number</code> (<code>1.15</code>)</td><td>3D normal-map bump &amp; impasto thickness intensity.</td></tr>
+            <tr><td><code>specular</code></td><td><code>number</code> (<code>0.24</code>)</td><td>Glossy linseed-oil specular highlight strength.</td></tr>
+            <tr><td><code>flowStrength</code></td><td><code>number</code> (<code>1.0</code>)</td><td>How strongly strokes align with detected Edge Tangent Flow contours.</td></tr>
+            <tr><td><code>curvature</code></td><td><code>number</code> (<code>1.0</code>)</td><td>Curvature of 6-vertex brushstrokes along local flow lines.</td></tr>
+            <tr><td><code>mouseStrength</code></td><td><code>number</code> (<code>1.0</code>)</td><td>Intensity of pointer-reactive distortion and brush tilt.</td></tr>
+            <tr><td><code>adaptiveQuality</code></td><td><code>boolean</code> (<code>true</code>)</td><td>Automatically scales fine Layer-2 strokes on slower GPUs to maintain smooth FPS.</td></tr>
+            <tr><td><code>painter.setOptions(opts)</code></td><td>Method</td><td>Live-updates any visual option or preset without recompiling shaders.</td></tr>
+            <tr><td><code>painter.setSource(el)</code></td><td>Method</td><td>Hot-swaps the active video, image, or canvas source.</td></tr>
+            <tr><td><code>painter.getStats()</code></td><td>Method</td><td>Returns <code>{ fps, activeStrokes, totalStrokes, detailFraction, width, height }</code>.</td></tr>
+            <tr><td><code>painter.destroy()</code></td><td>Method</td><td>Cleans up all listeners, observers, and animation frames.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <p>Built by <a href="https://arieldaniely.github.io" target="_blank" rel="noopener noreferrer">Ariel Daniely</a> · MIT License</p>
+      <div class="footer-links">
+        <a href="https://github.com/arieldaniely/impasto-gl" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <a href="https://github.com/arieldaniely/impasto-gl/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="./dist/impasto-gl.umd.js">UMD Bundle</a>
+        <a href="./dist/impasto-gl.esm.js">ESM Module</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./dist/impasto-gl.umd.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>

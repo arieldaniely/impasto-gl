@@ -1,0 +1,48 @@
+{
+  "name": "impasto-gl",
+  "version": "1.0.0",
+  "description": "Real-time 3D oil painting engine for WebGL. Turns any video, image, or live canvas into an interactive impasto oil painting with GPU structure-tensor flow, curved brushstrokes, and 3D lighting.",
+  "type": "module",
+  "main": "./dist/impasto-gl.umd.js",
+  "module": "./dist/impasto-gl.esm.js",
+  "types": "./dist/impasto-gl.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/impasto-gl.d.ts",
+      "import": "./dist/impasto-gl.esm.js",
+      "require": "./dist/impasto-gl.umd.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "keywords": [
+    "webgl",
+    "oil-painting",
+    "impasto",
+    "glsl",
+    "shader",
+    "canvas",
+    "painterly-rendering",
+    "creative-coding",
+    "interactive",
+    "structure-tensor",
+    "zero-dependency"
+  ],
+  "author": "Ariel Daniely <ydaniely@gmail.com> (https://arieldaniely.github.io)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arieldaniely/impasto-gl.git"
+  },
+  "homepage": "https://arieldaniely.github.io/impasto-gl/",
+  "bugs": {
+    "url": "https://github.com/arieldaniely/impasto-gl/issues"
+  }
+}
