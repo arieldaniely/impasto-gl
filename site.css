@@ -556,3 +556,6 @@ tr:last-child td { border-bottom: none; }
   .guides-grid { grid-template-columns: 1fr; }
   .nav a:not(.btn-nav) { display: none; }
 }
+
+.studio-stage img[hidden] { display: none; }
+
