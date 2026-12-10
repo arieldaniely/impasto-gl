@@ -173,22 +173,22 @@ function createImpastoBrushAtlas() {
           let h = 0;
 
           if (row === 0) {
-            const widthVar = 0.78 - 0.08 * Math.max(0, u) + (fbm1(u * 4.5 + 5.0, seed + 2.0) - 0.5) * 0.14;
-            const sideDist = widthVar - Math.abs(v);
-            const startDist = u - sEdge - v * v * 0.1;
-            const endDist = eEdge - u - v * v * 0.12;
-            const body =
-              smoothstep(-0.04, 0.1, sideDist) *
-              smoothstep(-0.06, 0.14, startDist) *
-              smoothstep(-0.08, 0.22, endDist);
-            const dryFade = smoothstep(0.35, 0.92, u) * (1.0 - bProf) * 0.65;
-            mask = smoothstep(0.18, 0.78, body - dryFade);
+            const sweep = (u * u - 0.35) * (0.18 + col * 0.065) + u * (col - 1.5) * 0.12;
+            const width = 0.85 + (fbm1(u * 4.0 + 5.0, seed + 2.0) - 0.5) * 0.28;
+            const across = (v - sweep) / width;
+            const along = u + (across < 0 ? 0.18 : -0.16) * across;
+            const bristle = fbm1(across * bristleFreq * 0.49 + u * (0.81 + col * 0.29) + 14.0, seed);
+            const edgeNoise = (bristle - 0.5) * 0.15;
+            const r = Math.hypot(along * (u > 0 ? 1.13 : 0.98), across * 1.14) + edgeNoise;
+            const dryTail = smoothstep(0.17, 0.94, u) * (1.0 - bristle);
+            const shoulder = 1.0 - smoothstep(0.66, 0.93, r);
+            mask = shoulder * (1.0 - 0.62 * dryTail);
 
-            const edgeBead = Math.exp(-Math.pow(Math.abs(sideDist - 0.08) / 0.11, 2)) * 0.34;
-            const tailBead = Math.exp(-Math.pow(Math.abs(endDist - 0.12) / 0.14, 2)) * 0.26;
-            const grooves = (bProf - 0.5) * 0.32;
-            const alongWave = (fbm1(u * 6.0 + v * 1.5, seed + 41.0) - 0.5) * 0.14;
-            h = mask * (0.56 + grooves + edgeBead + tailBead + alongWave);
+            // Thick paint collects on the loaded edge and breaks into bristles toward the tail.
+            const bead = Math.exp(-Math.pow((r - 0.72) / 0.092, 2));
+            const loadedEdge = smoothstep(-0.65, 0.55, across - u * 0.34);
+            const grooves = smoothstep(0.22, 0.78, bristle) * (0.85 + 0.15 * loadedEdge);
+            h = mask * (0.35 + grooves * 0.39 + bead * loadedEdge * 0.40);
           } else if (row === 1) {
             const taper =
               0.72 * (1.0 - 0.42 * smoothstep(-0.2, 0.95, u)) * (0.78 + 0.22 * smoothstep(-0.95, -0.3, u));
@@ -214,13 +214,17 @@ function createImpastoBrushAtlas() {
             const rim = Math.exp(-Math.pow((r - 0.62) / 0.12, 2)) * 0.3;
             h = mask * (0.48 + mound + rim + (bProf - 0.5) * 0.34);
           } else {
-            const taper = 0.74 * (1.0 - 0.24 * u * u);
-            const sideDist = taper - Math.abs(v);
-            const endDist = 0.86 - Math.abs(u) - v * v * 0.16;
-            const body = smoothstep(-0.03, 0.11, sideDist) * smoothstep(-0.04, 0.15, endDist);
-            mask = smoothstep(0.15, 0.74, body - smoothstep(0.45, 0.9, u) * (1.0 - bProf) * 0.42);
-            const bead = Math.exp(-Math.pow(Math.abs(Math.min(sideDist, endDist) - 0.08) / 0.1, 2)) * 0.36;
-            h = mask * (0.58 + (bProf - 0.5) * 0.3 + bead);
+            // A broken palette-knife swipe for stones, leaves, and broad foreground marks.
+            const skew = (col - 1.5) * 0.13;
+            const taper = 0.79 - (0.39 + col * 0.065) * smoothstep(-0.21, 0.92, u);
+            const across = v - skew * u;
+            const side = taper - Math.abs(across) + (bProf - 0.5) * 0.19;
+            const end = Math.min(u - sEdge - across * 0.26, eEdge - u + across * 0.39);
+            const scrape = smoothstep(0.23, 0.93, u) * (1.0 - bProf);
+            mask = smoothstep(-0.035, 0.12, Math.min(side, end)) * (1.0 - scrape * 0.74);
+            const lip = Math.exp(-Math.pow((side - 0.083) / 0.105, 2)) * smoothstep(-0.22, 0.40, across);
+            const striation = fbm1(across * 9.5 + u * 0.65 + 25.0, seed);
+            h = mask * (0.37 + striation * 0.33 + lip * 0.44);
           }
 
           const idx = py * cell + px;
@@ -369,7 +373,6 @@ const warpFS = `
   uniform sampler2D currentFrame;
   uniform sampler2D terrainMap;
   uniform float dissolve;
-  uniform float vibrancy;
   varying vec2 screen;
   ${terrainMotionGLSL}
 
@@ -377,9 +380,7 @@ const warpFS = `
     vec4 disp = computeDisplacement(screen, terrainMap);
     vec2 uv = sourceAt(screen - disp.xy);
     vec3 frame = mix(texture2D(previousFrame, uv).rgb, texture2D(currentFrame, uv).rgb, dissolve);
-    float luma = dot(frame, vec3(0.299, 0.587, 0.114));
-    frame = mix(vec3(luma), frame, mix(1.0, vibrancy, 0.5));
-    gl_FragColor = vec4(clamp(frame, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(frame, 1.0);
   }
 `;
 
@@ -444,12 +445,36 @@ const blurTensorFS = `
   }
 `;
 
+const pigmentGLSL = `
+  float luminance(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+  }
+
+  vec3 oilPigment(vec3 c, float saturation) {
+    float luma = luminance(c);
+    // Lift the dark midtones without washing out the deepest shadows.
+    float lift = smoothstep(0.035, 0.22, luma) * (1.0 - smoothstep(0.28, 0.65, luma));
+    float warmLight = smoothstep(0.015, 0.18, c.r - c.b);
+    float blue = smoothstep(0.040, 0.22, c.b - c.r);
+    float olive = smoothstep(-0.055, 0.025, c.g - c.b) * lift;
+    float violet = smoothstep(0.018, 0.11, min(c.r, c.b) - c.g);
+    return clamp(mix(vec3(luma), c, saturation)
+      + lift * vec3(0.048, 0.050, 0.028)
+      + blue * vec3(0.018, 0.006, 0.017)
+      + olive * vec3(0.036, 0.043, -0.003)
+      + warmLight * vec3(0.098, 0.058, -0.030)
+      + violet * vec3(0.083, 0.005, 0.102), 0.0, 1.0);
+  }
+`;
+
 const underpaintFS = `
   precision highp float;
   uniform sampler2D warpedFrame;
   uniform sampler2D tensorMap;
   uniform vec2 viewport;
+  uniform float vibrancy;
   varying vec2 screen;
+  ${pigmentGLSL}
 
   vec3 sampleFBO(sampler2D tex, vec2 p) {
     return texture2D(tex, vec2(p.x, 1.0 - p.y)).rgb;
@@ -461,16 +486,20 @@ const underpaintFS = `
     float Jyy = t.g;
     float Jxy = t.b * 2.0 - 1.0;
     float angle = 0.5 * atan(2.0 * Jxy, Jxx - Jyy + 0.00001) + 1.5707963;
-    vec2 dir = vec2(cos(angle), sin(angle)) * (6.5 / viewport);
+    vec2 dir = vec2(cos(angle), sin(angle)) * (mix(6.0, 2.2, smoothstep(0.05, 0.35, t.a)) / viewport);
 
-    vec3 c = sampleFBO(warpedFrame, screen) * 0.34
-           + sampleFBO(warpedFrame, screen + dir) * 0.22
-           + sampleFBO(warpedFrame, screen - dir) * 0.22
-           + sampleFBO(warpedFrame, screen + dir * 2.0) * 0.11
-           + sampleFBO(warpedFrame, screen - dir * 2.0) * 0.11;
-
-    c = mix(c, c * vec3(0.98, 0.96, 0.93), 0.18);
-    gl_FragColor = vec4(c, 1.0);
+    // Avoid carrying a pale cloud or a bright flower into a darker neighbor.
+    vec3 center = sampleFBO(warpedFrame, screen);
+    vec3 nearA = sampleFBO(warpedFrame, screen + dir);
+    vec3 nearB = sampleFBO(warpedFrame, screen - dir);
+    vec3 farA = sampleFBO(warpedFrame, screen + dir * 2.0);
+    vec3 farB = sampleFBO(warpedFrame, screen - dir * 2.0);
+    vec4 weights = vec4(0.24, 0.24, 0.13, 0.13) * (1.0 - smoothstep(0.045, 0.19,
+      vec4(distance(center, nearA), distance(center, nearB),
+           distance(center, farA), distance(center, farB))));
+    vec3 c = center * (1.0 - dot(weights, vec4(1.0)))
+      + nearA * weights.x + nearB * weights.y + farA * weights.z + farB * weights.w;
+    gl_FragColor = vec4(oilPigment(c, vibrancy), 1.0);
   }
 `;
 
@@ -490,6 +519,7 @@ const brushVS = `
   uniform float flowStrength;
   uniform float curvatureScale;
   ${terrainMotionGLSL}
+  ${pigmentGLSL}
 
   varying vec2 vAtlasUv;
   varying vec2 vLocal;
@@ -520,11 +550,8 @@ const brushVS = `
     return vec3(cos(angle), sin(angle), clamp(coh, 0.0, 1.0));
   }
 
-  vec3 enhanceOilPigment(vec3 c, float seed) {
-    float luma = dot(c, vec3(0.299, 0.587, 0.114));
-    vec3 sat = mix(vec3(luma), c, vibrancy);
-    sat += (seed - 0.5) * vec3(0.024, 0.018, 0.020);
-    return clamp(sat, 0.0, 1.0);
+  vec3 enhanceOilPigment(vec3 c, vec3 tint) {
+    return clamp(oilPigment(c, vibrancy) + tint, 0.0, 1.0);
   }
 
   void main() {
@@ -550,13 +577,22 @@ const brushVS = `
     vec3 flow = extractFlow(tensor);
     float coh = flow.z;
     float detail = tensor.a;
+    vec3 cMid = texture2D(warpedFrame, fboUv(anchor)).rgb;
+    float luma = luminance(cMid);
+    float cloud = sky * smoothstep(0.22, 0.68, luma);
+    float purple = smoothstep(0.021, 0.085, min(cMid.r, cMid.b) - cMid.g) * (1.0 - sky);
+    float contour = smoothstep(0.12, 0.44, detail);
+    float warmMark = smoothstep(0.02, 0.18, cMid.r - cMid.b);
+    float knife = smoothstep(0.33, 0.78, grass) * (1.0 - purple) * (1.0 - smoothstep(0.45, 0.82, seed2));
 
     float regAngle;
     if (hasTerrainMap > 0.5) {
-      float skyAngle = -0.34 + (seed - 0.5) * 0.42;
+      // The sky uses a slowly varying field in source space, stable across frames and crops.
+      float skyAngle = -0.36 + 0.42 * sin(srcUv.x * 6.5 + srcUv.y * 8.0)
+        + 0.24 * sin(srcUv.x * 16.0 - srcUv.y * 13.0) + (seed - 0.5) * 0.48;
       float ridgeAngle = -0.08 + (seed - 0.5) * 0.28;
       float treeAngle = 0.45 + (seed - 0.5) * 1.45;
-      float grassAngle = -1.18 + (seed - 0.5) * 0.44 + disp.w;
+      float grassAngle = -1.12 + (seed - 0.5) * 0.66 + knife * (0.29 + 0.19 * sin(srcUv.x * 22.0)) + disp.w;
       float trunkAngle = 1.48 + (seed - 0.5) * 0.18;
       regAngle = skyAngle * sky + ridgeAngle * ridge + treeAngle * trees + grassAngle * grass;
       regAngle = mix(regAngle, trunkAngle, trunk);
@@ -569,7 +605,7 @@ const brushVS = `
     if (dot(tangent, regDir) < 0.0) tangent = -tangent;
 
     float flowTrust = smoothstep(0.05, 0.46, coh) * smoothstep(0.014, 0.14, detail);
-    flowTrust *= mix(0.90, 0.48, trees);
+    flowTrust *= mix(0.90, 0.58, trees) * mix(1.0, 0.72, sky);
     flowTrust = clamp(flowTrust * flowStrength, 0.0, 0.96);
     vec2 dir = normalize(mix(regDir, tangent, flowTrust));
 
@@ -590,34 +626,35 @@ const brushVS = `
     if (layer < 0.25) {
       len = mix(78.0, 128.0, seed) * unit;
       wid = mix(30.0, 48.0, seed2) * unit;
-      len *= mix(1.0, 1.24, sky) * mix(1.0, 0.72, trees);
-      wid *= mix(1.0, 1.22, sky) * mix(1.0, 0.78, grass);
-      brushRow = trees > 0.45 ? 2.0 : (grass > 0.50 ? 1.0 : 0.0);
-      relief = mix(0.95, 1.25, sky) * reliefScale;
-      alphaScale = 0.94;
+      len *= mix(1.0, 1.56, sky) * mix(1.0, 0.73, max(trees, contour * (1.0 - sky)));
+      wid *= mix(1.0, 1.60, sky) * (1.0 - 0.26 * contour * (1.0 - sky));
+      brushRow = trees > 0.45 ? 2.0 : (grass > 0.50 ? 3.0 : 0.0);
+      relief = (0.99 + 0.55 * sky + cloud * 0.18 + 0.26 * knife - 0.30 * ridge) * reliefScale;
+      alphaScale = 0.81 + 0.15 * sky;
     } else if (layer < 0.75) {
       len = mix(36.0, 62.0, seed) * unit;
       wid = mix(14.0, 24.0, seed2) * unit;
-      len *= mix(1.0, 1.32, sky) * mix(1.0, 0.68, trees) * mix(1.0, 0.82, trunk);
-      wid *= mix(1.0, 1.28, sky) * mix(1.0, 0.64, grass) * mix(1.0, 0.72, trunk);
-      wid *= mix(1.05, 0.78, smoothstep(0.08, 0.35, detail));
-      brushRow = trees > 0.40 ? 2.0 : (grass > 0.42 ? 1.0 : 0.0);
-      relief = mix(1.05, 1.35, sky + trees * 0.5) * reliefScale;
-      alphaScale = 0.95;
+      len *= mix(1.0, 1.46, sky) * mix(1.0, 0.53, max(max(trees, trunk), purple));
+      wid *= mix(1.0, 1.38, sky) * (1.0 - 0.23 * trunk + 0.33 * knife);
+      wid *= mix(1.04, 0.68, contour * (1.0 - sky));
+      brushRow = max(trees, purple) > 0.36 ? 2.0 : (knife > 0.48 ? 3.0 : (grass > 0.42 ? 1.0 : 0.0));
+      relief = (0.98 + 0.35 * sky + 0.35 * knife + 0.22 * trees - 0.26 * ridge) * reliefScale;
+      // Keep the dry blue sky and flat bright patches from turning into a carpet of identical dabs.
+      float skyMarks = smoothstep(0.12, 0.80, seed) * (0.36 + 0.31 * cloud + 0.32 * contour);
+      alphaScale = mix(0.92, skyMarks, sky);
+      alphaScale *= 1.0 - contour * (0.17 + 0.25 * purple) * (1.0 - sky);
     } else {
       float detailGate = smoothstep(0.032, 0.135, detail + grass * 0.08 + trees * 0.09 + trunk * 0.12);
-      float skyKeep = sky * smoothstep(0.06, 0.22, detail);
-      float active = hasTerrainMap > 0.5
-        ? max(detailGate * (1.0 - sky * 0.85), skyKeep)
-        : detailGate;
+      float active = detailGate * (1.0 - sky * 0.94);
+      float dab = max(trees, purple);
 
-      len = mix(15.0, 28.0, seed) * unit * active;
-      wid = mix(5.8, 11.2, seed2) * unit * active;
-      len *= mix(1.0, 1.22, grass) * mix(1.0, 0.74, trees);
-      wid *= mix(1.0, 0.62, grass) * mix(1.0, 1.15, trees);
-      brushRow = grass > 0.42 ? 1.0 : (trees > 0.38 ? 2.0 : 3.0);
-      relief = 1.28 * reliefScale;
-      alphaScale = 0.92 * smoothstep(0.08, 0.35, active);
+      len = mix(13.0, 26.0, seed) * unit * active;
+      wid = mix(5.4, 11.0, seed2) * unit * active;
+      len *= mix(1.0, 1.28, grass) * mix(1.0, 0.54, dab);
+      wid *= mix(1.0, 0.67, grass * (1.0 - dab)) * mix(1.0, 1.19, dab);
+      brushRow = dab > 0.36 ? 2.0 : (grass > 0.42 ? 1.0 : 3.0);
+      relief = (1.20 + 0.24 * warmMark + 0.28 * purple - 0.34 * ridge) * reliefScale;
+      alphaScale = 0.90 * smoothstep(0.08, 0.35, active);
     }
 
     vec2 stepUv = dir * (len * 0.42) / viewport;
@@ -626,7 +663,8 @@ const brushVS = `
     vec2 dFwd = dot(flowFwd.xy, dir) < 0.0 ? -flowFwd.xy : flowFwd.xy;
     vec2 dBack = dot(flowBack.xy, dir) < 0.0 ? -flowBack.xy : flowBack.xy;
     float curve = clamp((dot(dFwd, perp) - dot(dBack, perp)) * 0.55, -0.38, 0.38) * flowTrust;
-    curve = (curve + (seed2 - 0.5) * 0.16 * (1.0 - flowTrust * 0.5)) * curvatureScale;
+    float sweep = sky * (0.17 * sin(srcUv.x * 8.0 + srcUv.y * 12.0) + (seed2 - 0.5) * 0.34);
+    curve = (curve + sweep + (seed2 - 0.5) * 0.16 * (1.0 - flowTrust * 0.5)) * curvatureScale;
 
     float s = aLocal.x;
     float t = aLocal.y;
@@ -636,16 +674,23 @@ const brushVS = `
     vec2 finalScreen = anchor + pixelOffset / viewport;
     gl_Position = vec4(finalScreen.x * 2.0 - 1.0, 1.0 - finalScreen.y * 2.0, 0.0, 1.0);
 
-    vec3 cMid = texture2D(warpedFrame, fboUv(anchor)).rgb;
     vec3 cBack = texture2D(warpedFrame, fboUv(anchor - stepUv * 0.85)).rgb;
     vec3 cFwd = texture2D(warpedFrame, fboUv(anchor + stepUv * 0.85)).rgb;
 
-    cBack = mix(cBack, cMid, smoothstep(0.14, 0.34, length(cBack - cMid)));
-    cFwd  = mix(cFwd,  cMid, smoothstep(0.14, 0.34, length(cFwd  - cMid)));
+    cBack = mix(cBack, cMid, smoothstep(0.075, 0.23, distance(cBack, cMid)));
+    cFwd  = mix(cFwd,  cMid, smoothstep(0.075, 0.23, distance(cFwd, cMid)));
 
-    vColorMid   = enhanceOilPigment(cMid, seed);
-    vColorStart = enhanceOilPigment(cBack, seed2);
-    vColorEnd   = enhanceOilPigment(cFwd, 1.0 - seed);
+    // Keep temperature consistent along a stroke. Neighboring strokes can mix warmer and cooler pigment.
+    float variation = 0.29 + 0.71 * max(max(sky, grass), max(trees, purple));
+    float tinge = (seed - 0.5) * variation;
+    vec3 temperature = mix(vec3(0.125, 0.044, -0.052), vec3(0.135, 0.071, -0.024), warmMark);
+    vec3 tint = tinge * temperature + (seed2 - 0.5) * variation * vec3(0.127, 0.110, 0.096);
+    vec3 drag = (0.35 + 0.65 * max(sky, grass)) * mix(vec3(0.030, 0.021, 0.044),
+      vec3(0.077, 0.052, 0.016), warmMark);
+
+    vColorMid   = enhanceOilPigment(cMid, tint);
+    vColorStart = enhanceOilPigment(cBack, tint + (seed2 - 0.16) * drag);
+    vColorEnd   = enhanceOilPigment(cFwd, tint - (0.70 - seed2 * 0.47) * drag);
 
     float flipS = seed < 0.5 ? -s : s;
     float col = aLocal.z;
@@ -702,41 +747,62 @@ const brushFS = `
       ? mix(vColorStart, vColorMid, vLocal.x + 1.0)
       : mix(vColorMid, vColorEnd, vLocal.x);
 
-    float groove = height - 0.52;
-    pigment += groove * vec3(0.042, 0.024, -0.018);
+    float groove = height - 0.45;
+    // Simulate exposed pigment on the bristle ridges and cooler paint in the grooves.
+    pigment += groove * (vec3(0.084, 0.070, 0.048) + pigment * 0.27);
+    float lightSlope = diffKey - Lkey.z;
+    float shade = 1.0 + max(lightSlope, 0.0) * 0.48 + min(lightSlope, 0.0) * 0.33
+      + (diffFill - Lfill.z) * 0.09;
+    vec3 color = pigment * clamp(shade, 0.69, 1.36);
 
-    float shade = 1.0 + (diffKey - 0.54) * 0.34 + (diffFill - 0.68) * 0.08;
-    vec3 color = pigment * clamp(shade, 0.74, 1.24);
+    float litRidge = smoothstep(Lkey.z + 0.035, 0.96, diffKey) * smoothstep(0.38, 0.73, height);
+    color += mix(vec3(0.074, 0.064, 0.054), pigment * 0.34, 0.54) * litRidge;
 
-    float spec = pow(max(dot(N, Hkey), 0.0), 22.0) * smoothstep(0.32, 0.92, height) * specularStrength;
-    vec3 specTint = mix(vec3(1.0, 0.95, 0.86), pigment + vec3(0.35), 0.38);
+    float spec = pow(max(dot(N, Hkey), 0.0), 24.0) * smoothstep(0.47, 0.96, height)
+      * mix(0.29, 0.56, smoothstep(0.19, 0.76, dot(pigment, vec3(0.299, 0.587, 0.114))))
+      * specularStrength;
+    vec3 specTint = mix(vec3(1.0, 0.95, 0.86), pigment + vec3(0.35), 0.44);
     color += specTint * spec;
 
-    float edgeBand = smoothstep(0.05, 0.36, mask) * (1.0 - smoothstep(0.45, 0.95, mask));
-    float rimShadow = smoothstep(0.55, 0.15, diffKey) * edgeBand * 0.20;
-    color *= (1.0 - rimShadow);
+    float edgeBand = smoothstep(0.14, 0.46, atlas.a) * (1.0 - smoothstep(0.58, 0.91, atlas.a));
+    float rimShadow = (1.0 - smoothstep(-0.06, 0.40, diffKey)) * edgeBand * 0.15;
+    color *= vec3(1.0) - rimShadow * vec3(1.0, 0.91, 0.78);
 
     color = color - max(color - 0.84, 0.0) * 0.28;
 
-    gl_FragColor = vec4(clamp(color, 0.0, 1.0), smoothstep(0.04, 0.78, mask));
+    float coverage = smoothstep(0.08, 0.73, atlas.a);
+    gl_FragColor = vec4(clamp(color, 0.0, 1.0), coverage * vAlphaScale);
   }
 `;
 
 const finishFS = `
   precision highp float;
   uniform sampler2D paintedFrame;
+  uniform sampler2D warpedFrame;
   uniform vec2 viewport;
   uniform float canvasWeave;
+  uniform float vibrancy;
   varying vec2 screen;
+  ${pigmentGLSL}
 
   void main() {
-    vec3 col = texture2D(paintedFrame, vec2(screen.x, 1.0 - screen.y)).rgb;
+    vec2 uv = vec2(screen.x, 1.0 - screen.y);
+    vec3 col = texture2D(paintedFrame, uv).rgb;
+    vec3 source = texture2D(warpedFrame, uv).rgb;
+    // A light glaze restores small, strongly colored accents after the broad strokes.
+    float violet = smoothstep(0.018, 0.091, min(source.r, source.b) - source.g);
+    float gold = smoothstep(0.06, 0.24, source.r - source.b);
+    float accent = max(violet * 0.63, gold * 0.29) * smoothstep(0.11, 0.33, luminance(source));
+    col = mix(col, oilPigment(source, vibrancy), accent);
+    float paintedLuma = luminance(col);
+    float contrast = (paintedLuma - 0.29) * (1.0 - smoothstep(0.66, 1.0, paintedLuma));
+    col += contrast * 0.12;
     vec2 px = screen * viewport;
 
     float weft = sin(px.x * 1.45) * 0.5 + 0.5;
     float warp = sin(px.y * 1.45 + 0.7) * 0.5 + 0.5;
-    float weave = ((weft * 0.55 + warp * 0.45) - 0.5) * 0.022;
-    float grain = (fract(sin(dot(floor(px * 0.75), vec2(127.1, 311.7))) * 43758.5453) - 0.5) * 0.012;
+    float weave = ((weft * 0.55 + warp * 0.45) - 0.5) * 0.015;
+    float grain = (fract(sin(dot(floor(px * 0.75), vec2(127.1, 311.7))) * 43758.5453) - 0.5) * 0.008;
 
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     float weaveStrength = mix(1.0, 0.45, smoothstep(0.45, 0.88, luma)) * canvasWeave;
@@ -768,9 +834,11 @@ function buildBrushGeometry() {
     const list = [];
     for (let r = 0; r < cfg.rows; r++) {
       for (let c = 0; c < cfg.cols; c++) {
+        // Stagger neighboring rows and vary the spacing without leaving empty bands.
+        const stagger = (r % 2 - 0.5) * 0.34;
         list.push({
-          u: (c + 0.14 + rand() * 0.72) / cfg.cols,
-          v: (r + 0.14 + rand() * 0.72) / cfg.rows,
+          u: (c + 0.5 + stagger + (rand() - 0.5) * 0.94) / cfg.cols,
+          v: (r + 0.5 + (rand() - 0.5) * 1.16) / cfg.rows,
           layerNorm: cfg.layerNorm,
           seed: rand(),
           seed2: rand(),
@@ -903,20 +971,24 @@ function create(userOptions = {}) {
   let warpProg, tensorProg, blurProg, underpaintProg, brushProg, finishProg;
   try {
     warpProg = link(fullscreenVS, warpFS, ['position'], [
-      'previousFrame', 'currentFrame', 'terrainMap', 'dissolve', 'vibrancy',
+      'previousFrame', 'currentFrame', 'terrainMap', 'dissolve',
       'crop', 'cropCenter', 'cropZoom', 'aspect', 'cursor', 'stroke', 'pressure',
       'time', 'hasTerrainMap', 'mouseStrength',
     ]);
     tensorProg = link(fullscreenVS, tensorFS, ['position'], ['warpedFrame', 'texel']);
     blurProg = link(fullscreenVS, blurTensorFS, ['position'], ['inputTex', 'direction']);
-    underpaintProg = link(fullscreenVS, underpaintFS, ['position'], ['warpedFrame', 'tensorMap', 'viewport']);
+    underpaintProg = link(fullscreenVS, underpaintFS, ['position'], [
+      'warpedFrame', 'tensorMap', 'viewport', 'vibrancy',
+    ]);
     brushProg = link(brushVS, brushFS, ['aAnchor', 'aLocal'], [
       'warpedFrame', 'tensorMap', 'terrainMap', 'brushAtlas', 'viewport',
       'brushScale', 'reliefScale', 'vibrancy', 'flowStrength', 'curvatureScale',
       'specularStrength', 'crop', 'cropCenter', 'cropZoom', 'aspect', 'cursor',
       'stroke', 'pressure', 'time', 'hasTerrainMap', 'mouseStrength',
     ]);
-    finishProg = link(fullscreenVS, finishFS, ['position'], ['paintedFrame', 'viewport', 'canvasWeave']);
+    finishProg = link(fullscreenVS, finishFS, ['position'], [
+      'paintedFrame', 'warpedFrame', 'viewport', 'canvasWeave', 'vibrancy',
+    ]);
   } catch (err) {
     if (typeof opts.onFallback === 'function') opts.onFallback('shader-error', err);
     return null;
@@ -1076,7 +1148,6 @@ function create(userOptions = {}) {
     gl.uniform1i(warpProg.u.currentFrame, current);
     gl.uniform1i(warpProg.u.terrainMap, 2);
     gl.uniform1f(warpProg.u.dissolve, blend);
-    gl.uniform1f(warpProg.u.vibrancy, opts.vibrancy);
     setMotionUniforms(warpProg.u, cropX, cropY, posX, viewAspect, timeSec);
     drawFullscreen();
 
@@ -1111,6 +1182,7 @@ function create(userOptions = {}) {
     gl.uniform1i(underpaintProg.u.warpedFrame, 4);
     gl.uniform1i(underpaintProg.u.tensorMap, 5);
     gl.uniform2f(underpaintProg.u.viewport, paintTarget.width, paintTarget.height);
+    gl.uniform1f(underpaintProg.u.vibrancy, opts.vibrancy);
     drawFullscreen();
 
     // Pass 5b: Multi-layer Curved Impasto Brushstrokes
@@ -1146,6 +1218,8 @@ function create(userOptions = {}) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(finishProg.prog);
     gl.uniform1i(finishProg.u.paintedFrame, 7);
+    gl.uniform1i(finishProg.u.warpedFrame, 4);
+    gl.uniform1f(finishProg.u.vibrancy, opts.vibrancy);
     gl.uniform2f(finishProg.u.viewport, canvas.width, canvas.height);
     gl.uniform1f(finishProg.u.canvasWeave, opts.canvasWeave);
     drawFullscreen();
